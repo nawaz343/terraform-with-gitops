@@ -1,0 +1,71 @@
+name: Terraform Apply
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform-*.yml"
+  workflow_dispatch:
+    inputs:
+      cloud:
+        description: "Cloud target"
+        required: true
+        default: "gcp"
+      environment:
+        description: "Environment target"
+        required: true
+        default: "dev"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  apply:
+    name: Apply ${{ matrix.cloud }}/${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.cloud }}-${{ matrix.environment }}
+    env:
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cloud: gcp
+            environment: dev
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/live/${{ matrix.cloud }}/${{ matrix.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        if: matrix.cloud == 'gcp'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform format
+        run: terraform fmt -check -recursive ../../..
+
+      - name: Terraform init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_BACKEND_BUCKET }}" \
+            -backend-config="prefix=infra/${{ matrix.cloud }}/${{ matrix.environment }}"
+
+      - name: Terraform validate
+        run: terraform validate
+
+      - name: Terraform apply
+        run: terraform apply -auto-approve -input=false

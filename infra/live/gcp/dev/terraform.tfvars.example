@@ -1,0 +1,12 @@
+project_id   = "replace-with-your-gcp-project-id"
+region       = "us-central1"
+environment  = "dev"
+network_name = "shared"
+
+subnets = [
+  {
+    name          = "dev-primary"
+    ip_cidr_range = "10.10.0.0/20"
+    region        = "us-central1"
+  }
+]
